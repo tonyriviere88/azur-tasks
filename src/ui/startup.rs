@@ -134,7 +134,10 @@ impl StartupTab {
                 }
             });
 
-        self.list.settle(ui, &out, self.order.len(), Some);
+        list.settle(ui, &out, order.len(), Some, |r| {
+            let i = *order.get(r)? as usize;
+            Some((&*entries[i].name).into())
+        });
 
         // Double-click toggles, like flipping a switch in a list of switches.
         if let Some(r) = out.double_clicked_row {

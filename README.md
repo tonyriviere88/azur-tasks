@@ -141,6 +141,7 @@ administrator rights.
 | ↑ ↓ | move the selection |
 | → / ← | expand / collapse, or step into / out of a tree |
 | Home / End | first / last row |
+| Type a name | jump to the row that starts with it; repeat a letter to step through its matches |
 | Ctrl+F, F3 | filter |
 | Esc | clear the filter, then the selection |
 | F5 | take a reading now, even while paused |

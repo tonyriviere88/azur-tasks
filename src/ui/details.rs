@@ -401,9 +401,13 @@ impl DetailsTab {
         // rebuilds the order, would carry the selection along with the row index
         // instead of keeping it on the process.
         let Self { list, order, .. } = self;
-        list.settle(ui, &out, order.len(), |r| {
-            order.get(r).map(|&i| snap.procs[i as usize].key())
-        });
+        list.settle(
+            ui,
+            &out,
+            order.len(),
+            |r| order.get(r).map(|&i| snap.procs[i as usize].key()),
+            |r| order.get(r).map(|&i| (&*snap.procs[i as usize].name).into()),
+        );
 
         let target = out
             .context_row

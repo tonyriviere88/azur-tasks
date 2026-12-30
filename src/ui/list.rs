@@ -6,8 +6,8 @@
 //! stale, draw the header and treat a sort click as staleness, hoist the visible
 //! column ids and a formatting buffer out of `self` so the row callback can borrow
 //! them, draw the body, settle the selection from this frame's clicks, move it with
-//! the arrow keys, re-find it after the list was rebuilt under it, and honour a
-//! pending scroll.
+//! the arrow keys or by typing a name, re-find it after the list was rebuilt under
+//! it, and honour a pending scroll.
 //!
 //! Written four times, those steps drifted. One tab passed its *row* index to
 //! [`list_nav`](super::table::list_nav) and another its selection key; one rebuilt
@@ -43,7 +43,9 @@
 
 use super::table::{list_nav, Table, TableOutput};
 use super::theme::Theme;
+use super::type_ahead::{typed, TypeAhead};
 use egui::{Id, Ui};
+use std::borrow::Cow;
 
 /// The `generation` a tab passes when its rows do not come from the sampler.
 ///
@@ -85,6 +87,9 @@ pub struct ListTab<K> {
     /// rebuild's own hunt for `selected_row` is the lookup a key here would repeat.
     pending_reveal: bool,
 
+    /// The word being typed at the list, for jumping to a row by its name.
+    type_ahead: TypeAhead,
+
     dirty: bool,
     built_generation: u64,
     built_filter: String,
@@ -104,6 +109,7 @@ impl<K: Copy + PartialEq> ListTab<K> {
             vis: Vec::new(),
             scratch: String::new(),
             pending_reveal: false,
+            type_ahead: TypeAhead::default(),
             // `dirty` is what forces the first build; the generation only has to be
             // a value no snapshot will present before then.
             dirty: true,
@@ -247,23 +253,49 @@ impl<K: Copy + PartialEq> ListTab<K> {
         })
     }
 
-    /// Settle the selection from this frame's clicks and the arrow keys.
+    /// Settle the selection from this frame's clicks, the arrow keys and typing.
+    ///
+    /// `name_of` is what the Name column shows for a row, for [`Self::jump_by_name`].
     ///
     /// For a flat list. A tree brings its own navigation — the arrow keys have to
     /// expand and collapse — so the Processes tab calls
-    /// [`select_from_clicks`](Self::select_from_clicks) and drives the rest itself.
-    pub fn settle(
+    /// [`select_from_clicks`](Self::select_from_clicks) and
+    /// [`jump_by_name`](Self::jump_by_name), and drives the rest itself.
+    pub fn settle<'a>(
         &mut self,
         ui: &Ui,
         out: &TableOutput,
         n_rows: usize,
         key_of: impl Fn(usize) -> Option<K>,
+        name_of: impl Fn(usize) -> Option<Cow<'a, str>>,
     ) {
         self.select_from_clicks(out, &key_of);
         // Keyed off the row rather than the identity: the arrow keys move by
         // position, and position is what the list is ordered by.
         if let Some(r) = list_nav(ui, self.selected_row, n_rows) {
             self.select_and_scroll(r, &key_of);
+        }
+        self.jump_by_name(ui, n_rows, &key_of, name_of);
+    }
+
+    /// Select the row whose name starts with what is being typed, as Explorer does.
+    ///
+    /// `name_of` answers `None` for a row that cannot be jumped to. It is only
+    /// called on a frame a character arrived in, so it may allocate.
+    pub fn jump_by_name<'a>(
+        &mut self,
+        ui: &Ui,
+        n_rows: usize,
+        key_of: impl Fn(usize) -> Option<K>,
+        name_of: impl Fn(usize) -> Option<Cow<'a, str>>,
+    ) {
+        let Some((text, now)) = typed(ui) else { return };
+        for ch in text.chars() {
+            let from = self.selected_row;
+            if let Some(r) = self.type_ahead.push(ch, now, from, n_rows, &name_of) {
+                self.select_and_scroll(r, &key_of);
+                self.table.scroll_context = true;
+            }
         }
     }
 
@@ -363,6 +395,29 @@ mod tests {
         l.built(NO_GENERATION, "", 3, |r| Some(10 + r as u32));
         assert_eq!(l.table.scroll_to_row, None);
         assert_eq!(l.selected_row, None);
+    }
+
+    /// Typing selects the row by its name and scrolls to it with room around it,
+    /// passing over a row that has none -- a section header.
+    #[test]
+    fn typing_a_name_selects_its_row_and_scrolls_to_it() {
+        let mut l = list();
+        let names = [None, Some("alpha"), Some("beta")];
+        let input = egui::RawInput {
+            events: vec![egui::Event::Text("be".to_owned())],
+            ..Default::default()
+        };
+        let _ = egui::Context::default().run_ui(input, |ui| {
+            l.jump_by_name(
+                ui,
+                names.len(),
+                |r| names[r].map(|_| 10 + r as u32),
+                |r| names[r].map(Into::into),
+            );
+        });
+        assert_eq!((l.selected, l.selected_row), (Some(12), Some(2)));
+        assert_eq!(l.table.scroll_to_row, Some(2));
+        assert!(l.table.scroll_context);
     }
 
     /// Staleness: the three reasons, and that `built` clears all of them.

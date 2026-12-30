@@ -843,6 +843,29 @@ impl ProcessesTab {
             }
         }
 
+        // Typing a name jumps to it, among the rows on show: a process folded away
+        // under its parent is not one of them, as a closed folder's contents are not
+        // in Explorer's tree. Headers and system readings are passed over, since
+        // neither can be selected.
+        {
+            let Self { list, rows, .. } = self;
+            let proc_at = |r: usize| match rows.get(r)?.kind {
+                RowKind::Proc(i) => Some(&snap.procs[i as usize]),
+                _ => None,
+            };
+            list.jump_by_name(
+                ui,
+                rows.len(),
+                |r| proc_at(r).map(Proc::key),
+                |r| {
+                    let p = proc_at(r)?;
+                    let m = meta.get(p.key());
+                    let desc = m.as_ref().and_then(|m| m.description.as_deref());
+                    Some(proc_label(p, desc, &mut String::new()).to_owned().into())
+                },
+            );
+        }
+
         if let Some(r) = toggle {
             match self.rows[r].kind {
                 RowKind::Group(cat) => {
@@ -1082,6 +1105,27 @@ fn paint_sys_row(
     }
 }
 
+/// What the Name column calls a process: also what typing a name matches against.
+///
+/// Prefer the human-facing name: window title for an app, then the version
+/// resource's description, then the image name.
+///
+/// Window titles are written document-first ("main.rs - myproject - Visual
+/// Studio Code"), which is the wrong way round for a list: the column is
+/// sorted and scanned by application, so the application has to be the part
+/// that is always visible and never truncated. `app_first` flips it.
+fn proc_label<'a>(p: &'a Proc, desc: Option<&'a str>, reordered: &'a mut String) -> &'a str {
+    match (&p.window_title, desc) {
+        // Anything that owns a window is named by it, including a suspended app --
+        // being frozen changes which section it sits in, not what it is called.
+        (Some(title), _) if p.category != Category::Background => {
+            app_first(title, desc, &p.name, reordered)
+        }
+        (_, Some(d)) => d,
+        _ => &p.name,
+    }
+}
+
 /// Returns the disclosure triangle's hit rect, when this row has one.
 #[allow(clippy::too_many_arguments)]
 fn paint_proc_row(
@@ -1120,24 +1164,9 @@ fn paint_proc_row(
     }
     x += 21.0;
 
-    // Prefer the human-facing name: window title for an app, then the version
-    // resource's description, then the image name.
-    //
-    // Window titles are written document-first ("main.rs - myproject - Visual
-    // Studio Code"), which is the wrong way round for a list: the column is
-    // sorted and scanned by application, so the application has to be the part
-    // that is always visible and never truncated. `app_first` flips it.
     let mut reordered = String::new();
     let desc = m.as_ref().and_then(|m| m.description.as_deref());
-    let label: &str = match (&p.window_title, desc) {
-        // Anything that owns a window is named by it, including a suspended app --
-        // being frozen changes which section it sits in, not what it is called.
-        (Some(title), _) if p.category != Category::Background => {
-            app_first(title, desc, &p.name, &mut reordered)
-        }
-        (_, Some(d)) => d,
-        _ => &p.name,
-    };
+    let label = proc_label(p, desc, &mut reordered);
     let name_color = if p.state == RunState::Suspended {
         t.text.secondary
     } else {

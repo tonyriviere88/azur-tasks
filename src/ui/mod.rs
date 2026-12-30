@@ -16,6 +16,7 @@ pub mod startup;
 pub mod summary;
 pub mod table;
 pub mod theme;
+pub mod type_ahead;
 
 use crate::sys::actions::Priority;
 use crate::sys::snapshot::ProcKey;

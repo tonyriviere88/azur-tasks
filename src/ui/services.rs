@@ -181,7 +181,10 @@ impl ServicesTab {
                 });
             });
 
-        self.list.settle(ui, &out, self.order.len(), Some);
+        list.settle(ui, &out, order.len(), Some, |r| {
+            let i = *order.get(r)? as usize;
+            Some((&*services[i].name).into())
+        });
 
         // A running service maps onto a process, so offer the same jump.
         let hosting_pid = out

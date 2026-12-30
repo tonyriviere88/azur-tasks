@@ -95,6 +95,10 @@ impl Column {
     }
 }
 
+/// Rows kept in view on either side of one that was jumped to.
+/// See [`Table::scroll_context`].
+const SCROLL_CONTEXT: f32 = 2.0;
+
 /// Persistent table state: column layout and sort order.
 pub struct Table {
     pub cols: Vec<Column>,
@@ -106,6 +110,13 @@ pub struct Table {
     dragging_edge: Option<usize>,
     /// Set when a row should be scrolled into view on the next pass.
     pub scroll_to_row: Option<usize>,
+    /// And leave [`SCROLL_CONTEXT`] rows showing around it when it is.
+    ///
+    /// For a **jump** -- type-ahead -- which can land anywhere in the list, and
+    /// brought only to the edge of the view would leave the row just asked for on
+    /// the very last line. An arrow key steps one row and keeps the plain nudge: a
+    /// margin there would scroll the list before the selection reached the edge.
+    pub scroll_context: bool,
     /// How far the grid is scrolled to the right, in points.
     ///
     /// Kept here rather than left to live inside the body's `ScrollArea`, because
@@ -139,6 +150,7 @@ impl Table {
             row_h: row::DENSE,
             dragging_edge: None,
             scroll_to_row: None,
+            scroll_context: false,
             x_offset: 0.0,
         }
     }
@@ -548,6 +560,11 @@ impl Table {
         // the minimum needed; forcing an absolute offset would yank the list on
         // every arrow keypress even when the row was already visible.
         let bring_into_view = self.scroll_to_row.take();
+        let context = if std::mem::take(&mut self.scroll_context) {
+            SCROLL_CONTEXT * row_h
+        } else {
+            0.0
+        };
 
         // How wide the grid wants to be, against the width there is for it. Past
         // that the columns overflow the right edge, and a table whose right-hand
@@ -610,13 +627,16 @@ impl Table {
                     // row may currently be scrolled out of view and therefore
                     // never painted at all.
                     let y = rect.top() + row as f32 * row_h;
+                    // Never more context than the view has room for, or the row
+                    // itself could be the part that does not fit.
+                    let pad = context.min((viewport.height() - row_h) * 0.5).max(0.0);
                     // Only the row's *vertical* position is being asked for, so the
                     // target spans exactly what is already visible across: a
                     // narrower rect would be scrolled into view horizontally too,
                     // and every arrow keypress would drag the grid back to column
                     // one.
                     ui.scroll_to_rect(
-                        Rect::from_x_y_ranges(visible_x, y..=y + row_h),
+                        Rect::from_x_y_ranges(visible_x, y - pad..=y + row_h + pad),
                         None,
                     );
                 }
