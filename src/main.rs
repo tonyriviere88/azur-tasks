@@ -127,9 +127,9 @@ fn main() -> eframe::Result<()> {
             eframe::icon_data::from_png_bytes(WINDOW_ICON).expect("assets/app-64.png is not a PNG"),
         );
 
-    // Restore where the window was. `window_rect` returns `None` for anything
-    // implausible -- a size below the minimum, or a position from a monitor that
-    // is no longer attached -- so a stale file cannot open the window off-screen.
+    // Restore where the window was. `window_rect` returns `None` for an implausible
+    // size; whether there is still a monitor there is asked once the window exists,
+    // by `keep_on_screen` below.
     let restored = settings.window_rect();
     if let Some([x, y, w, h]) = restored {
         viewport = viewport
@@ -156,6 +156,21 @@ fn main() -> eframe::Result<()> {
     eframe::run_native(
         PRODUCT_NAME,
         options,
-        Box::new(move |cc| Ok(Box::new(app::App::new(cc, settings)))),
+        Box::new(move |cc| {
+            keep_on_screen(cc);
+            Ok(Box::new(app::App::new(cc, settings)))
+        }),
     )
+}
+
+/// Bring the restored window back if the monitor it was saved on is gone.
+///
+/// Here rather than on the saved numbers: those are in points, and which pixels they
+/// name is only settled once the platform has created the window. Before `App::new`,
+/// so that it happens ahead of the first frame, which is when eframe shows the window.
+fn keep_on_screen(cc: &eframe::CreationContext<'_>) {
+    use eframe::wgpu::rwh::{HasWindowHandle, RawWindowHandle};
+    if let Ok(RawWindowHandle::Win32(h)) = cc.window_handle().map(|h| h.as_raw()) {
+        sys::util::keep_on_screen(h.hwnd.get() as _);
+    }
 }

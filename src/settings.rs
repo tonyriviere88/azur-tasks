@@ -108,8 +108,9 @@ impl Settings {
             self.f32("window.w")?,
             self.f32("window.h")?,
         ];
-        // A window restored off-screen, or at a nonsense size, is worse than
-        // one that ignores the saved geometry. Monitors get unplugged.
+        // A window restored at a nonsense size, or where Windows parks a minimised
+        // one, is worse than one that ignores the saved geometry. A monitor since
+        // unplugged is `sys::util::keep_on_screen`'s to notice.
         let sane = r[2] >= 640.0 && r[3] >= 400.0 && r[0] > -30_000.0 && r[1] > -30_000.0;
         sane.then_some(r)
     }

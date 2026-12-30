@@ -56,6 +56,84 @@ pub fn super_down() -> bool {
         .any(|key| unsafe { GetAsyncKeyState(key as i32) } as u16 & 0x8000 != 0)
 }
 
+/// Centre a window on the primary monitor if no monitor shows its title bar.
+///
+/// Windows does not clamp a window into view, and leaves one that is on no monitor
+/// where it is when `Win`+arrow is pressed. So a position saved on a monitor since
+/// unplugged would open as a taskbar button with nothing on screen, and no way to
+/// bring it back.
+///
+/// A maximised window is always on a monitor, so what is asked about there is the
+/// rectangle it would be restored to.
+pub fn keep_on_screen(hwnd: windows_sys::Win32::Foundation::HWND) {
+    use windows_sys::Win32::Foundation::{POINT, RECT};
+    use windows_sys::Win32::Graphics::Gdi::{
+        GetMonitorInfoW, MonitorFromPoint, MonitorFromRect, MONITORINFO,
+        MONITOR_DEFAULTTONULL, MONITOR_DEFAULTTOPRIMARY,
+    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetWindowPlacement, GetWindowRect, SetWindowPlacement, SetWindowPos, SWP_NOACTIVATE,
+        SWP_NOSIZE, SWP_NOZORDER, SW_SHOWMAXIMIZED, WINDOWPLACEMENT,
+    };
+
+    // SAFETY: a window this process owns, and structures sized as declared.
+    unsafe {
+        let mut frame: RECT = std::mem::zeroed();
+        if GetWindowRect(hwnd, &mut frame) == 0 {
+            return;
+        }
+        let mut placement: WINDOWPLACEMENT = std::mem::zeroed();
+        placement.length = std::mem::size_of::<WINDOWPLACEMENT>() as u32;
+        let maximized = GetWindowPlacement(hwnd, &mut placement) != 0
+            && placement.showCmd == SW_SHOWMAXIMIZED as u32;
+        if maximized {
+            frame = placement.rcNormalPosition;
+        }
+        // A line through the title bar, short of both ends: enough of the bar to
+        // take hold of is the whole of what has to be on show.
+        let grab = RECT {
+            left: frame.left + 60,
+            top: frame.top + 16,
+            right: frame.right - 60,
+            bottom: frame.top + 17,
+        };
+        if !MonitorFromRect(&grab, MONITOR_DEFAULTTONULL).is_null() {
+            return;
+        }
+
+        let mut info: MONITORINFO = std::mem::zeroed();
+        info.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
+        let primary = MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY);
+        if GetMonitorInfoW(primary, &mut info) == 0 {
+            return;
+        }
+        let work = info.rcWork;
+        let (w, h) = (frame.right - frame.left, frame.bottom - frame.top);
+        // Never past the top-left: that is the corner the title bar starts in.
+        let x = (work.left + (work.right - work.left - w) / 2).max(work.left);
+        let y = (work.top + (work.bottom - work.top - h) / 2).max(work.top);
+        if maximized {
+            placement.rcNormalPosition = RECT {
+                left: x,
+                top: y,
+                right: x + w,
+                bottom: y + h,
+            };
+            SetWindowPlacement(hwnd, &placement);
+        } else {
+            SetWindowPos(
+                hwnd,
+                std::ptr::null_mut(),
+                x,
+                y,
+                0,
+                0,
+                SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+            );
+        }
+    }
+}
+
 /// A NUL-terminated UTF-16 buffer suitable for `PCWSTR` parameters.
 pub fn wide(s: &str) -> Vec<u16> {
     std::ffi::OsStr::new(s)
