@@ -62,6 +62,7 @@ Environment variables:
 | `AZT_TRACE_SAMPLE=1` | per-phase sampler timings to stderr |
 | `AZUR_ADAPTER=low\|high`, `AZUR_BACKEND` | the theme's renderer knobs, the only ones there are |
 | `AZT_UI_LEVEL=0..3`, `AZT_NO_ICONS=1` | bisect the paint path (`--features memtrace` builds) |
+| `AZT_UPDATE_AS=<version>` | debug builds: believe to be that version, so a published release is offered |
 | `AZT_PROBE_SECS`, `AZT_PROBE_*` | machine-report probes and `memprobe` |
 
 `--features memtrace` adds a counting global allocator (two atomics per allocation) that
@@ -114,6 +115,7 @@ inspect worker:  modules / handles / threads of one process, on demand
 | [`sys/sensors.rs`](src/sys/sensors.rs), [`gpu_backend.rs`](src/sys/gpu_backend.rs) | thermal zones, CPU clock/power, vendor GPU libraries (`nvml`, `level_zero`, `adl`) |
 | [`sys/etw.rs`](src/sys/etw.rs), [`frames.rs`](src/sys/frames.rs) | real-time trace session, foreground frame pacing (elevated) |
 | [`app/`](src/app/) | the `App`, tabs, chrome (title bar, rail, status bar), performing an `Action` |
+| [`update/`](src/update/) | the updater, ported from Azur Files and kept alike: GitHub release check, download, checksum, swap; its badge and menu are [`app/updates.rs`](src/app/updates.rs) |
 | [`ui/table.rs`](src/ui/table.rs) | virtualized direct-painting table |
 | [`ui/list.rs`](src/ui/list.rs) | lifecycle shared by the four table-backed tabs |
 | [`ui/inspector.rs`](src/ui/inspector.rs) | panel under the list for the selected process |

@@ -129,6 +129,18 @@ pub fn open_file_location(path: &str) -> ActionResult {
     Ok(String::new())
 }
 
+/// Open a web page in the default browser.
+///
+/// `https` and nothing else: the shell would as readily *run* what it was handed, and the address
+/// comes from a server's answer.
+pub fn open_url(url: &str) -> ActionResult {
+    if !url.starts_with("https://") {
+        return Err("That is not a web address.".into());
+    }
+    shell_exec(&wide(url), None, None)?;
+    Ok(String::new())
+}
+
 /// The executable a command line runs, as a path on disk.
 ///
 /// A process knows its own image path, but the other tables do not: a startup

@@ -100,6 +100,8 @@ features = [
     "Wdk_System_SystemServices",
     "Win32_Foundation",
     "Win32_Security",
+    # `BCrypt*`: the SHA-256 an update is checked against, instead of a crate for it.
+    "Win32_Security_Cryptography",
     "Win32_Storage_FileSystem",
     # `AttachConsole`, so that the memtrace diagnostics and a panic reach a shell. This
     # binary is a `windows` subsystem binary in every profile, so it has no standard
@@ -123,6 +125,8 @@ features = [
     "Win32_System_Time",
     "Win32_NetworkManagement_IpHelper",
     "Win32_NetworkManagement_Ndis",
+    # The updater's two requests -- see `update::win` on why not an HTTP crate.
+    "Win32_Networking_WinHttp",
     # `GetAsyncKeyState`, for the Windows key egui does not report -- see `sys::util::super_down`.
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_Shell",

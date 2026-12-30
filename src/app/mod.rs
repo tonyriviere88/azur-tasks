@@ -18,6 +18,7 @@ use std::time::Instant;
 mod actions;
 mod chrome;
 mod tabs;
+mod updates;
 
 pub use tabs::Tab;
 use chrome::{PANEL_PAD_Y, STATUS_H, TOOLBAR_H};
@@ -91,6 +92,11 @@ pub struct App {
     maximized: bool,
     /// Destructive action waiting on a yes/no.
     confirm: Option<Confirm>,
+    /// Whether a newer release is out, and the install of one. See [`crate::update`].
+    updater: crate::update::Updater,
+    /// How often it asks, and the version the user said to skip — empty for none.
+    update_every: crate::update::Every,
+    update_skip: String,
     /// Persisted geometry, column layouts and rail state.
     settings: crate::settings::Settings,
 }
@@ -101,12 +107,16 @@ const SENSORS_KEY: &str = "sensors";
 const SUMMARY_GPU_KEY: &str = "summary.gpu";
 /// The palette, by [`Palette::key`] — the same word the file manager next door writes.
 const THEME_KEY: &str = "theme";
+/// How often to look for an update, and the version to say nothing about. Its words too.
+const UPDATE_KEY: &str = "update";
+const UPDATE_SKIP_KEY: &str = "update_skip";
 
-/// What the menu under the title bar's mark asked for.
+/// What the title bar's menus asked for: the one under the mark, and the update badge's.
 #[derive(Clone, Copy)]
 enum AppMenu {
     ResetSize,
     SetTheme(Palette),
+    Update(updates::Command),
 }
 
 impl App {
@@ -148,7 +158,13 @@ impl App {
         // a reader came for. Expanding is one click and it is remembered.
         let nav_collapsed = settings.bool("nav.collapsed", true);
         let maximized = settings.bool("window.maximized", false);
-
+        let update_every = settings
+            .text(UPDATE_KEY)
+            .and_then(crate::update::Every::parse)
+            .unwrap_or_default();
+        let update_skip = settings.text(UPDATE_SKIP_KEY).unwrap_or_default().to_owned();
+        let mut updater = crate::update::Updater::new(&cc.egui_ctx);
+        updater.check(update_every);
 
         Self {
             mon,
@@ -190,6 +206,9 @@ impl App {
             inspector_open: false,
             maximized,
             confirm: None,
+            updater,
+            update_every,
+            update_skip,
             settings,
         }
     }
@@ -203,6 +222,12 @@ impl App {
     fn sync_settings(&mut self, ctx: &egui::Context) {
         self.settings.set_bool("nav.collapsed", self.nav_collapsed);
         self.settings.set(THEME_KEY, self.theme.palette.key());
+        self.settings.set(UPDATE_KEY, self.update_every.as_str());
+        if self.update_skip.is_empty() {
+            self.settings.remove(UPDATE_SKIP_KEY);
+        } else {
+            self.settings.set(UPDATE_SKIP_KEY, &self.update_skip);
+        }
         // Destructured rather than reached through `self`, because the loop needs
         // `settings` mutably and the tabs at the same time: naming the fields is what
         // tells the borrow checker they are distinct.
@@ -291,6 +316,7 @@ impl eframe::App for App {
         }
 
         self.icons.pump(&ctx);
+        self.drain_updates(&ctx);
         // A menu belongs to a moment: click into another window with one open and
         // egui would keep it there, pinned over content it no longer describes --
         // over a selection, in the case of a context menu, that the click may have
@@ -356,6 +382,7 @@ impl eframe::App for App {
         // the window buttons write through.
         let mark = self.mark.icon(&ctx);
         let mut menu: Option<AppMenu> = None;
+        let badge = self.updater.badge(&self.update_skip);
         egui::Panel::top("title")
             .exact_size(row::TITLE_BAR)
             .resizable(false)
@@ -385,7 +412,10 @@ impl eframe::App for App {
                     }
                     None => {}
                 }
-                menu = app_menu(ui, &mark, &theme);
+                menu = app_menu(ui, &mark, &theme, self.update_every);
+                if let Some(badge) = &badge {
+                    menu = menu.or(updates::badge(ui, &theme, badge, self.updater.current()));
+                }
             });
         if reset_size_key {
             menu = Some(AppMenu::ResetSize);
@@ -408,6 +438,11 @@ impl eframe::App for App {
                 theme::restyle(&ctx, &self.theme);
                 // This frame has painted its title bar in the old palette already;
                 // the next one is all in the new.
+                ctx.request_repaint();
+            }
+            Some(AppMenu::Update(command)) => {
+                self.update_command(command);
+                // The badge was painted before the click it answers to.
                 ctx.request_repaint();
             }
             _ => {}
@@ -696,6 +731,7 @@ fn app_menu(
     ui: &mut Ui,
     mark: azur::icons::Icon<'_>,
     t: &Theme,
+    update_every: crate::update::Every,
 ) -> Option<AppMenu> {
     use azur::components::{menu_divider, Menu, MenuItem};
     use azur::icons::window_restore;
@@ -739,6 +775,7 @@ fn app_menu(
         if let Some(palette) = azur::palettes::submenu(ui, t.palette) {
             chosen = Some(AppMenu::SetTheme(palette));
         }
+        updates::auto_update_menu(ui, update_every, &mut chosen);
     });
     chosen
 }

@@ -20,6 +20,7 @@ mod memtrace;
 mod settings;
 mod sys;
 mod ui;
+mod update;
 
 #[cfg(feature = "memtrace")]
 #[global_allocator]

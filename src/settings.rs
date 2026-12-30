@@ -220,7 +220,7 @@ impl Settings {
     }
 
     /// Drop a key, if it is there.
-    fn remove(&mut self, key: &str) {
+    pub fn remove(&mut self, key: &str) {
         if self.values.remove(key).is_some() {
             self.dirty = true;
             self.dirty_since.get_or_insert_with(Instant::now);
@@ -298,6 +298,11 @@ fn dir() -> Option<PathBuf> {
     // The product name, spaces and all: this is a folder a person goes looking
     // for in Explorer, and it sits among others named the same way.
     Some(base.join(crate::PRODUCT_NAME))
+}
+
+/// A file of its own beside `settings.ini`, for what is not UI state: `update.ini`.
+pub fn file(name: &str) -> Option<PathBuf> {
+    dir().map(|d| d.join(name))
 }
 
 /// The application was called "Azur Task Manager" until it was renamed, and that

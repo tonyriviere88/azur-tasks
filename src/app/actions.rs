@@ -194,7 +194,7 @@ impl App {
         self.mon.refresh_now();
     }
 
-    fn toast(&mut self, text: String, error: bool) {
+    pub(super) fn toast(&mut self, text: String, error: bool) {
         self.toaster.push(Toast::new(text).intent(if error {
             Intent::Danger
         } else {

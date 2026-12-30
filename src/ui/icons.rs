@@ -164,6 +164,7 @@ pub enum Glyph {
 /// `MenuItem` and `IconButton` can all carry this app's own artwork.
 pub mod icon {
     use super::{draw, Glyph};
+    use azur_egui_theme::icons::Pen;
     use egui::{Color32, Painter, Rect};
 
     pub fn summary(p: &Painter, rect: Rect, color: Color32) {
@@ -201,6 +202,22 @@ pub mod icon {
     }
     pub fn gauge(p: &Painter, rect: Rect, color: Color32) {
         draw(p, rect, Glyph::Gauge, color);
+    }
+
+    // The next two are Azur Files' `downloads` and `link`, stroke for stroke.
+
+    /// An arrow into a tray: an update.
+    pub fn download(p: &Painter, rect: Rect, color: Color32) {
+        let pen = Pen::new(p, rect, color);
+        pen.line(8.0, 1.8, 8.0, 9.6);
+        pen.path(&[(4.8, 6.6), (8.0, 9.8), (11.2, 6.6)]);
+        pen.path(&[(2.2, 11.0), (2.2, 14.0), (13.8, 14.0), (13.8, 11.0)]);
+    }
+    /// An arrow up and to the right: this opens somewhere else.
+    pub fn external(p: &Painter, rect: Rect, color: Color32) {
+        let pen = Pen::new(p, rect, color);
+        pen.line(4.0, 12.0, 12.0, 4.0);
+        pen.path(&[(6.2, 4.0), (12.0, 4.0), (12.0, 9.8)]);
     }
 }
 
